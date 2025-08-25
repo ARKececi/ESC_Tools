@@ -8,6 +8,7 @@ using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
 using Unity.Transforms;
+using UnityEngine;
 using SystemInfo = UnityEngine.SystemInfo;
 
 namespace Tools.Separation
@@ -49,7 +50,6 @@ namespace Tools.Separation
             var grid = SystemAPI.GetComponent<SpatialGridData>(_gridEntity).Grid;
             var activeIndex = grid.GetValueArray(Allocator.TempJob);
             var entities = _query.ToEntityArray(Allocator.TempJob);
-            var tags = _query.ToComponentDataArray<ActiveTag>(Allocator.TempJob);
             var transforms = _query.ToComponentDataArray<LocalTransform>(Allocator.TempJob);
             var separationSetting = _query.ToComponentDataArray<SeparationSetting>(Allocator.TempJob);
             
@@ -64,7 +64,7 @@ namespace Tools.Separation
                 Grid = grid,
                 NeighborOffsets = _neighborOffsets
             };
-            int batchCount = activeIndex.Length < 128 ? 1 : math.clamp(activeIndex.Length / SystemInfo.processorCount, 4, 64);
+            int batchCount = activeIndex.Length < 128 ? 1 : math.clamp(transforms.Length / SystemInfo.processorCount, 4, 64);
             var handle = jobCalculate.ScheduleParallel(activeIndex.Length, batchCount, state.Dependency);
             handle.Complete();
 
@@ -88,7 +88,6 @@ namespace Tools.Separation
             
             activeIndex.Dispose();
             entities.Dispose();
-            tags.Dispose();
             transforms.Dispose();
             corrected.Dispose();
             separationSetting.Dispose();

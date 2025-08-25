@@ -2,9 +2,9 @@
 
 namespace Tools.Pool.Components
 {
-    public struct ActiveTag : IEnableableComponent,IComponentData
+    public struct ActiveTag : IEnableableComponent, IComponentData
     {
-        public bool Active;
+        
     }        
 
 }

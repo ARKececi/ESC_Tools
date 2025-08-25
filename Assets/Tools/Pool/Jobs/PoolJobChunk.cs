@@ -44,7 +44,8 @@ namespace Tools.Pool.Jobs
                         var pooled = ECB.Instantiate(chunkIndex,entry.Prefab);
                         
                         ECB.AddComponent(chunkIndex, pooled,ComponentType.ReadWrite<ActiveTag>());
-                        ECB.SetComponent(chunkIndex, pooled,new ActiveTag(){Active = false});
+                        ECB.SetComponentEnabled<ActiveTag>(chunkIndex, pooled, false); // disable olarak başlat
+
                         
                         // 🔧 Type işaretlemesi artık SharedComponent olarak yapılıyor
                         ECB.AddSharedComponent(chunkIndex,pooled, new PrefabType()

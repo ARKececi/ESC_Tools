@@ -54,7 +54,7 @@ namespace Tools.Build
             {
                 _cachedTransform.Position = float3.zero;
                 SystemAPI.SetComponent(build.Entity, _cachedTransform);
-                SystemAPI.SetComponent(build.Entity, new ActiveTag { Active = true });
+                SystemAPI.SetComponentEnabled<ActiveTag>(build.Entity, true);
 
                 build.Entity = Entity.Null;
                 build.IsValid = false;

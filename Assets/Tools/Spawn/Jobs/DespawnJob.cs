@@ -13,18 +13,17 @@ namespace Tools.Spawn.Jobs
         [ReadOnly] public NativeParallelHashSet<Entity> EntitySet;
         public EntityCommandBuffer ECB;
 
-        private void Execute(Entity entity, ref LocalTransform transform, ref ActiveTag active)
+        private void Execute(Entity entity, ref LocalTransform transform)
         {
             if (!EntitySet.Contains(entity)) return;
 
             // Soft despawn (isteğe bağlı)
-            active.Active = false;
             transform.Position = new float3(-999f, -999f, -999f);
             transform.Rotation = quaternion.identity;
             transform.Scale = 1f;
-
-            // Hard despawn (sahneden tamamen gizle)
-            ECB.AddComponent<Disabled>(entity);
+            
+            // ActiveTag'i disable et (sinyal zinciri)
+            ECB.SetComponentEnabled<ActiveTag>(entity, false);
         }
     }
 }

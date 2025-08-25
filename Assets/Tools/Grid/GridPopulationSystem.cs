@@ -11,11 +11,12 @@ using UnityEngine;
 
 namespace Tools.Grid
 {
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
     public partial struct GridPopulationSystem : ISystem
     {
         private EntityQuery _entityQuery;
-        NativeParallelMultiHashMap<int2, int> _spatialGrid;
-        Entity _gridEntity;
+        private NativeParallelMultiHashMap<int2, int> _spatialGrid;
+        private Entity _gridEntity;
 
         public void OnCreate(ref SystemState state)
         {
@@ -35,28 +36,16 @@ namespace Tools.Grid
         {
             if (_spatialGrid.IsCreated) _spatialGrid.Dispose();
         }
-
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             _spatialGrid.Clear();
             
             var transforms = _entityQuery.ToComponentDataArray<LocalTransform>(Allocator.TempJob);
-            var activeTags = _entityQuery.ToComponentDataArray<ActiveTag>(Allocator.TempJob);
-            // var activeTransforms = new NativeList<int>(Allocator.TempJob);
-            //
-            // for (int i = 0; i < activeTags.Length; i++)
-            // {
-            //     if (activeTags[i].Active)
-            //     {
-            //         activeTransforms.Add(i);
-            //     }
-            // }
             
             var jobPopulation = new PopulateGridJob
             {
                 Transforms = transforms,
-                ActiveTags = activeTags,
                 Grid = _spatialGrid.AsParallelWriter()
             };
 
@@ -71,7 +60,6 @@ namespace Tools.Grid
 
             
             transforms.Dispose();
-            activeTags.Dispose();
         }
 
     }

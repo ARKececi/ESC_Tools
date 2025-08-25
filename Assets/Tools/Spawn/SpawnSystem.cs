@@ -14,6 +14,7 @@ namespace Tools.Spawn
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateAfter(typeof(PoolSystem))]
+
     public partial struct SpawnSystem : ISystem
     {
         private EntityQuery _poolQuery;
@@ -63,10 +64,16 @@ namespace Tools.Spawn
 
             _bufferEntity = entity;
 
-            _poolQuery = state.GetEntityQuery(
-                ComponentType.ReadOnly<PrefabType>(),
-                ComponentType.ReadWrite<LocalTransform>(),
-                ComponentType.ReadWrite<ActiveTag>());
+            _poolQuery = state.GetEntityQuery(new EntityQueryDesc
+            {
+                All = new[]
+                {
+                    ComponentType.ReadOnly<PrefabType>(),
+                    ComponentType.ReadWrite<LocalTransform>(),
+                },
+                Options = EntityQueryOptions.IncludeDisabledEntities
+            });
+
 
             _entityHandle = state.GetEntityTypeHandle();
             _activeTagHandle = state.GetComponentTypeHandle<ActiveTag>();
@@ -111,7 +118,7 @@ namespace Tools.Spawn
             foreach (var chunk in chunks)
             {
                 var entities = chunk.GetNativeArray(_entityHandle);
-                var activeTags = chunk.GetNativeArray(ref _activeTagHandle);
+                var enabledMask = chunk.GetEnabledMask(ref _activeTagHandle);
                 var prefabType = chunk.GetSharedComponentManaged(_prefabTypeHandle, state.EntityManager);
 
                 int typeId = (int)prefabType.TypeId;
@@ -119,10 +126,12 @@ namespace Tools.Spawn
                     continue;
                 
                 var list = poolMap[typeId];
+                
                 for (int e = 0; e < chunk.Count && list.Length < typeNeeds[typeId]; e++)
                 {
-                    if (!activeTags[e].Active)
+                    if (!enabledMask[e])
                         list.Add(entities[e]);
+
                 }
             }
             chunks.Dispose();

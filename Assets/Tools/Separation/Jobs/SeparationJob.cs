@@ -35,11 +35,9 @@ namespace Tools.Separation.Jobs
 
             for (int i = 0; i < NeighborOffsets.Length; i++)
             {
+                int localDensity = 0;
                 int2 neighbor = cell + NeighborOffsets[i];
                 var iter = Grid.GetValuesForKey(neighbor);
-
-                int localDensity = 0;
-
                 while (iter.MoveNext())
                 {
                     int other = iter.Current;
@@ -62,7 +60,7 @@ namespace Tools.Separation.Jobs
                         float falloff = math.saturate((minDis - distSq) / minDis);
                         float densityFactor = math.saturate((localDensity - 1) / 10f);
                         float baseStrength = otherIsBuild ? 0.2f : 0.1f + densityFactor * 0.1f;
-                        float boost = math.exp(-densityFactor * 1.5f);
+                        float boost = 1f / (1f + densityFactor * 1.5f); // yerine math.exp(...)
                         float strength = baseStrength + densityFactor * 0.4f + boost * 0.1f;
                         float finalStrength = math.min(strength * falloff, 0.5f);
                         float3 dir = math.normalize(delta);

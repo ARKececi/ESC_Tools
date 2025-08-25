@@ -21,9 +21,9 @@ namespace Tools.Pool
                     buffer.Add(new SignalsPool()
                     {
                         Prefab = entity,
+                        TypeId = varıable,
                         Size = authoring.soPoolData.Prefabs[varıable].Size,
                         Build = authoring.soPoolData.Prefabs[varıable].Build,
-                        TypeId = varıable,
                         Count = authoring.soPoolData.Prefabs[varıable].Count
                     });
                 }

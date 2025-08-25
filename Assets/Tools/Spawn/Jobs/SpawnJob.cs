@@ -24,9 +24,7 @@ public struct SpawnJob : IJobFor
             Rotation = quaternion.identity,
             Scale    = 1f
         });
-        ECB.SetComponent(index, entity, new ActiveTag()
-        {
-            Active = true
-        });
+        ECB.SetComponentEnabled<ActiveTag>(index, entity, true);
+
     }
 }
