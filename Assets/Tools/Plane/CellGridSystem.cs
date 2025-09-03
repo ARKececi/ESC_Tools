@@ -1,78 +1,90 @@
 ﻿using Tools.Plane.Baker;
 using Tools.Plane.Components;
+using Tools.Plane.Jobs;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
 
 namespace Tools.Plane
 {
-    public partial struct GridRenderSystem : ISystem
+    public partial struct CellGridSystem : ISystem
     {
-        private EntityQuery _cellQuery;
+        private NativeParallelHashMap<float3, int> _cellMap;
 
         public void OnCreate(ref SystemState state)
         {
-            _cellQuery = state.GetEntityQuery(ComponentType.ReadOnly<CellTag>());
+            _cellMap = new NativeParallelHashMap<float3, int>(100000, Allocator.Persistent);
         }
 
         public void OnUpdate(ref SystemState state)
         {
-            if (!SystemAPI.TryGetSingleton<CellPrefabReference>(out var prefabRef))
-                return;
+            var ecbSystem = state.World.GetExistingSystemManaged<EndSimulationEntityCommandBufferSystem>();
+            var ecb = ecbSystem.CreateCommandBuffer().AsParallelWriter();
 
-            var prefab = prefabRef.Value;
+            var queryref = SystemAPI.QueryBuilder()
+                .WithAll<CellPrefabReference>()
+                .Build();
 
-            int gridSize = 100;
-            float cellSize = 1f;
-            int halfSize = gridSize / 2;
-
-            var ecb = new EntityCommandBuffer(Unity.Collections.Allocator.Temp);
-
-            for (int x = -halfSize; x <= halfSize; x++)
+            var job = new CellSpawnJob
             {
-                for (int y = -halfSize; y <= halfSize; y++)
-                {
-                    float3 pos = new float3(x * cellSize, 0f, y * cellSize);
+                EntityType = state.GetEntityTypeHandle(),
+                PrefabRefType = state.GetComponentTypeHandle<CellPrefabReference>(true),
+                ECB = ecb,
+                CellMap = _cellMap.AsParallelWriter(),
+                GridSize = 100,
+                CellSize = 1f
+            };
 
-                    var instance = ecb.Instantiate(prefab);
+            state.Dependency = job.ScheduleParallel(queryref, state.Dependency);
+            state.Dependency.Complete();
+            ecbSystem.AddJobHandleForProducer(state.Dependency);
+            
+            
+            var entity = state.EntityManager.CreateEntity();
+            state.EntityManager.AddComponent<CellLookupMap>(entity);
+            state.EntityManager.SetComponentData(entity, new CellLookupMap(){Map = _cellMap});
 
-                    var transform = LocalTransform.FromPositionRotationScale(pos, quaternion.identity, cellSize);
-                    ecb.SetComponent(instance, transform);
-                    ecb.AddComponent(instance, new CellTag());
-                }
-            }
 
-            ecb.Playback(state.EntityManager);
-            ecb.Dispose();
+            // 🔁 Child pozisyonlarını eşle
+            var cellQuery = SystemAPI.QueryBuilder()
+                .WithAll<CellTag, LinkedEntityGroup>()
+                .Build();
 
-            // 🔁 Playback sonrası alt nesneleri eşle
-            var entities = _cellQuery.ToEntityArray(Unity.Collections.Allocator.Temp);
-            foreach (var entity in entities)
+            var entities = cellQuery.ToEntityArray(Allocator.Temp);
+
+            foreach (var parent in entities)
             {
-                var parentTransform = SystemAPI.GetComponent<LocalTransform>(entity);
-                var buffer = state.EntityManager.GetBuffer<LinkedEntityGroup>(entity);
+                var parentTransform = SystemAPI.GetComponent<LocalTransform>(parent);
+                var buffer = SystemAPI.GetBuffer<LinkedEntityGroup>(parent);
 
-                for (int i = 1; i < buffer.Length; i++)
+                for (int i = 1; i < buffer.Length; i++) // i = 0 parent, i > 0 child
                 {
                     var child = buffer[i].Value;
 
-                    if (!state.EntityManager.HasComponent<LocalTransform>(child))
-                        continue;
+                    if (!SystemAPI.HasComponent<LocalTransform>(child)) continue;
 
-                    var childTransform = state.EntityManager.GetComponentData<LocalTransform>(child);
+                    var childLocal = SystemAPI.GetComponent<LocalTransform>(child);
 
-                    var newTransform = LocalTransform.FromPositionRotationScale(
-                        parentTransform.Position + childTransform.Position,
+                    var childWorld = LocalTransform.FromPositionRotationScale(
+                        parentTransform.Position + childLocal.Position,
                         parentTransform.Rotation,
-                        childTransform.Scale
+                        childLocal.Scale
                     );
 
-                    state.EntityManager.SetComponentData(child, newTransform);
-                    
+                    SystemAPI.SetComponent(child, childWorld);
                 }
             }
 
+            entities.Dispose();
             state.Enabled = false;
+
+        }
+
+        public void OnDestroy(ref SystemState state)
+        {
+            if (_cellMap.IsCreated)
+                _cellMap.Dispose();
         }
     }
 }

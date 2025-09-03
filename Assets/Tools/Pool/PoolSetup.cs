@@ -13,12 +13,13 @@ namespace Tools.Pool
             public override void Bake(PoolSetup authoring)
             {
                 var entityBuffer = GetEntity(TransformUsageFlags.None); // Mono'dan gelen
-                var buffer = AddBuffer<SignalsPool>(entityBuffer);
+                var bufferSignal = AddBuffer<SignalsPool>(entityBuffer);
                 
                 foreach (var varıable in authoring.soPoolData.Prefabs.Keys)
                 {
                     var entity = GetEntity(authoring.soPoolData.Prefabs[varıable].Prefab, TransformUsageFlags.Dynamic);
-                    buffer.Add(new SignalsPool()
+
+                    bufferSignal.Add(new SignalsPool()
                     {
                         Prefab = entity,
                         TypeId = varıable,

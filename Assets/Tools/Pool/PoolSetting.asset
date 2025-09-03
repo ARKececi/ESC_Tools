@@ -20,6 +20,6 @@ MonoBehaviour:
       Build: 0
       Count: 20000
     - Prefab: {fileID: 3771839934995549134, guid: b56e2ee47db51bf419d95c9d22c4c553, type: 3}
-      Size: 1
-      Build: 0
+      Size: 2
+      Build: 1
       Count: 10000

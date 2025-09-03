@@ -14,13 +14,13 @@ namespace Tools.Spawn
 {
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateAfter(typeof(PoolSystem))]
-
     public partial struct SpawnSystem : ISystem
     {
         private EntityQuery _poolQuery;
         private EntityTypeHandle _entityHandle;
         private ComponentTypeHandle<ActiveTag> _activeTagHandle;
         private SharedComponentTypeHandle<PrefabType> _prefabTypeHandle;
+        private ComponentTypeHandle<SeparationSetting> _separationSettingHandle;
 
         private Entity _bufferEntity;
 
@@ -29,40 +29,18 @@ namespace Tools.Spawn
             state.RequireForUpdate<SignalSpawn>();
             state.RequireForUpdate<EndSimulationEntityCommandBufferSystem.Singleton>();
 
-            var entity = state.EntityManager.CreateEntity();
-            var buffer = state.EntityManager.AddBuffer<SignalSpawn>(entity);
-
-            buffer.Add(new SignalSpawn
-            {
-                TotalCount = 10000,
-                TypeId = EntityType.NpcSphere,
-                Position = new float3(20, 0f, 0f),
-                TotalTime = 1,
-                Timer = 0,
-                SpawnIndex = 0
-            });
+            _bufferEntity = state.EntityManager.CreateEntity();
+            var buffer = state.EntityManager.AddBuffer<SignalSpawn>(_bufferEntity);
             
             buffer.Add(new SignalSpawn
             {
-                TotalCount = 10000,
+                TotalCount = 1000,
                 TypeId = EntityType.NpcSphere,
                 Position = new float3(0f, 0f, 0f),
                 TotalTime = 1,
                 Timer = 0,
                 SpawnIndex = 0
             });
-            
-            buffer.Add(new SignalSpawn
-            {
-                TotalCount = 1000,
-                TypeId = EntityType.BuildCube,
-                Position = new float3(-20f, 0f, 0f),
-                TotalTime = 10,
-                Timer = 0,
-                SpawnIndex = 0
-            });
-
-            _bufferEntity = entity;
 
             _poolQuery = state.GetEntityQuery(new EntityQueryDesc
             {
@@ -70,32 +48,32 @@ namespace Tools.Spawn
                 {
                     ComponentType.ReadOnly<PrefabType>(),
                     ComponentType.ReadWrite<LocalTransform>(),
+                    ComponentType.ReadOnly<SeparationSetting>(),
                 },
                 Options = EntityQueryOptions.IncludeDisabledEntities
             });
 
-
             _entityHandle = state.GetEntityTypeHandle();
             _activeTagHandle = state.GetComponentTypeHandle<ActiveTag>();
             _prefabTypeHandle = state.GetSharedComponentTypeHandle<PrefabType>();
+            _separationSettingHandle = state.GetComponentTypeHandle<SeparationSetting>();
         }
 
-        [Obsolete("Obsolete")]
         public void OnUpdate(ref SystemState state)
         {
             _entityHandle.Update(ref state);
             _activeTagHandle.Update(ref state);
             _prefabTypeHandle.Update(ref state);
+            _separationSettingHandle.Update(ref state);
 
             var deltaTime = SystemAPI.Time.DeltaTime;
             var buffer = SystemAPI.GetBuffer<SignalSpawn>(_bufferEntity);
-            
+
             var ecb = SystemAPI
                 .GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>()
                 .CreateCommandBuffer(state.WorldUnmanaged)
                 .AsParallelWriter();
-                    
-            // 1. İstekleri birleştir: TypeId → toplam ihtiyaç
+
             var typeNeeds = new NativeHashMap<int, int>(buffer.Length, Allocator.Temp);
             for (int i = 0; i < buffer.Length; i++)
             {
@@ -106,42 +84,38 @@ namespace Tools.Spawn
                     typeNeeds.Add(typeId, buffer[i].TotalCount);
             }
 
-            // 2. Havuz: TypeId → Entity listesi
             var poolMap = new NativeHashMap<int, NativeList<Entity>>(typeNeeds.Count, Allocator.Temp);
             foreach (var kvp in typeNeeds)
-            {
                 poolMap.Add(kvp.Key, new NativeList<Entity>(kvp.Value, Allocator.Temp));
-            }
 
-            // 3. Chunk traversal (tek sefer)
             var chunks = _poolQuery.ToArchetypeChunkArray(Allocator.Temp);
+            var typeSettings = new NativeHashMap<int, SeparationSetting>(typeNeeds.Count, Allocator.Temp);
+
             foreach (var chunk in chunks)
             {
                 var entities = chunk.GetNativeArray(_entityHandle);
                 var enabledMask = chunk.GetEnabledMask(ref _activeTagHandle);
                 var prefabType = chunk.GetSharedComponentManaged(_prefabTypeHandle, state.EntityManager);
+                var settings = chunk.GetNativeArray(_separationSettingHandle);
 
                 int typeId = (int)prefabType.TypeId;
-                if (!poolMap.ContainsKey(typeId))
-                    continue;
-                
+                if (!poolMap.ContainsKey(typeId)) continue;
+
                 var list = poolMap[typeId];
-                
+                if (!typeSettings.ContainsKey(typeId) && settings.Length > 0)
+                    typeSettings.Add(typeId, settings[0]);
+
                 for (int e = 0; e < chunk.Count && list.Length < typeNeeds[typeId]; e++)
                 {
                     if (!enabledMask[e])
                         list.Add(entities[e]);
-
                 }
             }
-            chunks.Dispose();
 
-            // 4. Index hesaplama: TypeId → [startIndex, count] listesi
             var typeOffsets = new NativeHashMap<int, int>(typeNeeds.Count, Allocator.Temp);
             foreach (var kvp in typeNeeds)
                 typeOffsets.Add(kvp.Key, 0);
 
-            // 5. Işınlama
             for (int i = 0; i < buffer.Length; i++)
             {
                 var request = buffer[i];
@@ -159,31 +133,37 @@ namespace Tools.Spawn
                     continue;
                 }
 
-                var spawnPositions = new NativeArray<float3>(spawnCount, Allocator.TempJob);
-                for (int j = 0; j < spawnCount; j++)
-                {
-                    int spawnIndex = request.SpawnIndex + j;
-                    float angle = spawnIndex * 10f;
-                    float radius = 1.5f + UnityEngine.Random.Range(0f, 0.75f);
-                    float rad = math.radians(angle);
-
-                    spawnPositions[j] = request.Position + new float3(
-                        math.cos(rad) * radius,
-                        0f,
-                        math.sin(rad) * radius
-                    );
-                }
-
-                // 6. Havuzdan index bazlı çekim
                 int typeId = (int)request.TypeId;
-                int offset = typeOffsets[typeId];
                 var list = poolMap[typeId];
+                int offset = typeOffsets[typeId];
 
                 if (offset + spawnCount > list.Length)
                 {
                     buffer[i] = request;
-                    spawnPositions.Dispose();
                     continue;
+                }
+
+                var setting = typeSettings[typeId];
+                var spawnPositions = new NativeArray<float3>(spawnCount, Allocator.TempJob);
+
+                for (int j = 0; j < spawnCount; j++)
+                {
+                    if (setting.IsBuild)
+                    {
+                        spawnPositions[j] = request.Position;
+                    }
+                    else
+                    {
+                        int spawnIndex = request.SpawnIndex + j;
+                        float angle = spawnIndex * 10f;
+                        float radius = 1.5f + UnityEngine.Random.Range(0f, 0.75f);
+                        float rad = math.radians(angle);
+                        spawnPositions[j] = request.Position + new float3(
+                            math.cos(rad) * radius,
+                            0f,
+                            math.sin(rad) * radius
+                        );
+                    }
                 }
 
                 var pooledEntities = new NativeArray<Entity>(spawnCount, Allocator.TempJob);
@@ -216,13 +196,14 @@ namespace Tools.Spawn
                 pooledEntities.Dispose(state.Dependency);
             }
 
-            // 7. Cleanup
             foreach (var kvp in poolMap)
                 kvp.Value.Dispose();
 
             typeNeeds.Dispose();
             poolMap.Dispose();
             typeOffsets.Dispose();
+            typeSettings.Dispose();
+            chunks.Dispose();
         }
     }
 }

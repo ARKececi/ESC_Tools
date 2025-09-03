@@ -1,5 +1,7 @@
-﻿using Tools.Grid;
+﻿using System;
+using Tools.Grid;
 using Tools.Grid.Components;
+using Tools.Pool;
 using Tools.Pool.Components;
 using Tools.Separation.Jobs;
 using Unity.Burst;
@@ -21,12 +23,14 @@ namespace Tools.Separation
     {
         private EntityQuery _query;
         private Entity _gridEntity;
-        private static NativeArray<int2> _neighborOffsets;
-
+        private NativeArray<int2> _neighborOffsets;
+        private NativeArray<Setting> _settings;
+        
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<EndSimulationEntityCommandBufferSystem.Singleton>();
             state.RequireForUpdate<SpatialGridData>();
+            
             _query = state.GetEntityQuery(
                 ComponentType.ReadOnly<LocalTransform>(),
                 ComponentType.ReadOnly<SeparationSetting>(),
@@ -38,13 +42,27 @@ namespace Tools.Separation
                 new int2(-1,  0), new int2(0,  0), new int2(1,  0),
                 new int2(-1,  1), new int2(0,  1), new int2(1,  1)
             }, Allocator.Persistent);
+            var query = state.GetEntityQuery(ComponentType.ReadOnly<Setting>());
+            var entities = query.ToEntityArray(Allocator.Temp);
+            var tempList = new NativeList<Setting>(Allocator.Temp);
+
+            foreach (var entity in entities)
+            {
+                var setting = state.EntityManager.GetSharedComponentManaged<Setting>(entity);
+                tempList.Add(setting);
+            }
+            _settings = new NativeArray<Setting>(tempList.Length, Allocator.Persistent);
+            for (int i = 0; i < tempList.Length; i++)
+                _settings[i] = tempList[i];
+            tempList.Dispose();
+            entities.Dispose();
         }
 
         public void OnDestroy(ref SystemState state)
         {
             _neighborOffsets.Dispose();
         }
-
+        
         public void OnUpdate(ref SystemState state)
         {
             var grid = SystemAPI.GetComponent<SpatialGridData>(_gridEntity).Grid;

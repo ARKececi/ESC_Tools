@@ -20,6 +20,7 @@ namespace Tools.Grid
 
         public void OnCreate(ref SystemState state)
         {
+
             _entityQuery = state.GetEntityQuery(
                 ComponentType.ReadOnly<LocalTransform>(),
                 ComponentType.ReadOnly<ActiveTag>()

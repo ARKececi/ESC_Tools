@@ -2,7 +2,7 @@
 {
     public enum EntityType : byte
     {
-        BuildCube,
-        NpcSphere,
+        BuildCube = 0,
+        NpcSphere = 1,
     }
 }

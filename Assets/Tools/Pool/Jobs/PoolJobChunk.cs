@@ -39,6 +39,13 @@ namespace Tools.Pool.Jobs
                 {
                     var entry = buffer[b];
 
+                    var settingEntity = ECB.CreateEntity(chunkIndex);
+                    ECB.AddSharedComponent(chunkIndex, settingEntity, new Setting()
+                    {
+                        Type = entry.TypeId,
+                        Size = entry.Size,
+                    });
+                    
                     for (int count = 0; count < entry.Count; count++)
                     {
                         var pooled = ECB.Instantiate(chunkIndex,entry.Prefab);
@@ -58,9 +65,9 @@ namespace Tools.Pool.Jobs
                             IsBuild = entry.Build,
                             Size = entry.Size
                         });
-                        ECB.RemoveComponent<PhysicsVelocity>(chunkIndex, pooled);
-                        ECB.RemoveComponent<PhysicsMass>(chunkIndex, pooled);
-                        ECB.RemoveComponent<PhysicsCollider>(chunkIndex, pooled);
+                        // ECB.RemoveComponent<PhysicsVelocity>(chunkIndex, pooled);
+                        // ECB.RemoveComponent<PhysicsMass>(chunkIndex, pooled);
+                        // ECB.RemoveComponent<PhysicsCollider>(chunkIndex, pooled);
 
                         ECB.SetComponent(chunkIndex,pooled, new LocalTransform
                         {
